@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "esale-support": {
+      "command": "node",
+      "args": ["esale-mcp-server.js"],
+      "cwd": "D:\\Chidtk\\Chidtk\\Chidtk\\Vinagame\\Năm 2026\\Trợ lý Esale"
+    }
+  }
+}

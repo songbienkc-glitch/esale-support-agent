@@ -1,0 +1,22 @@
+# Credentials & secrets — KHÔNG BAO GIỜ commit
+.greennode.json
+config.json
+.env
+.agentbase/
+
+# Node
+node_modules/
+
+# AgentBase skills repo (không cần trong source)
+greennode-agentbase-skills/
+
+# Claude Code settings (nội bộ)
+.claude/
+
+# File tạm
+test-*.js
+HuongDan.docx
+*.docx
+
+# Docker
+*.tar

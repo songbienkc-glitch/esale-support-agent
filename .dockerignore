@@ -1,0 +1,11 @@
+.env
+.greennode.json
+config.json
+*.bat
+CLAUDE.md
+Spec Kit.docx
+greennode-agentbase-skills/
+node_modules/
+.claude/
+test-*.js
+*.md

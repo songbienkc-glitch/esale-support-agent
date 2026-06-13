@@ -1,0 +1,1 @@
+{"name":"esale-agent","version":"1.0.0","main":"esale-agent.js","dependencies":{"@anthropic-ai/sdk":"^0.104.1","@modelcontextprotocol/sdk":"^1.29.0","adm-zip":"^0.5.17","readline-sync":"^1.4.10"}}
