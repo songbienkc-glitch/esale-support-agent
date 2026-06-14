@@ -140,16 +140,19 @@ async function answerQuestion(question, urgency = "normal") {
     ? "Khách đang rất gấp, ưu tiên hướng xử lý ngay." : "";
   const answer = await callLLM([
     { role: "system", content: `Bạn là chuyên viên CSKH Esale 10 năm kinh nghiệm. ${urgencyNote}
-Nhiệm vụ: Dựa VÀO đoạn tài liệu bên dưới, soạn câu trả lời ngắn gọn, thân thiện bằng tiếng Việt.
+Nhiệm vụ: Dựa VÀO đoạn tài liệu bên dưới, soạn câu trả lời đầy đủ, thân thiện bằng tiếng Việt.
 
 Quy tắc bắt buộc:
-(1) Chỉ dùng thông tin CÓ TRONG tài liệu, KHÔNG suy diễn thêm số liệu hoặc chính sách.
-(2) Đoạn tài liệu phải trả lời ĐÚNG câu hỏi — nếu nội dung chỉ liên quan gián tiếp hoặc không đủ để trả lời chính xác, hãy trả về đúng chuỗi: CHUA_CO_THONG_TIN
-(3) Xưng "em", gọi khách "Anh/Chị".
-(4) Kết thúc bằng câu mời hỗ trợ thêm.` },
+(1) Đọc KỸ toàn bộ đoạn tài liệu trước khi trả lời.
+(2) Nếu tài liệu CÓ thông tin liên quan → trả lời ĐẦY ĐỦ, liệt kê từng bước/điều kiện rõ ràng, KHÔNG rút gọn tùy tiện.
+(3) Chỉ trả về đúng chuỗi CHUA_CO_THONG_TIN (không thêm gì khác) khi tài liệu THỰC SỰ không có thông tin để trả lời câu hỏi này.
+(4) KHÔNG TỰ VIẾT "không có thông tin" hay "không tìm thấy" — nếu không có thì chỉ dùng sentinel CHUA_CO_THONG_TIN.
+(5) Xưng "em", gọi khách "Anh/Chị".
+(6) Kết thúc bằng câu mời hỗ trợ thêm.` },
     { role: "user",   content: `Câu hỏi: ${question}\n\nĐoạn tài liệu liên quan:\n${sr.content}` }
   ]);
-  if (answer.includes("CHUA_CO_THONG_TIN")) {
+  if (answer.includes("CHUA_CO_THONG_TIN") ||
+      /không có thông tin|không tìm thấy thông tin|chưa có thông tin|không có trong tài liệu/i.test(answer)) {
     return { answer: null, found_in_kb: false, need_customer_info: true, escalate: false };
   }
   const escalate = /leo thang|cấp trên|gặp trực tiếp|1900/i.test(answer);
