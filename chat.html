@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trợ lý Esale</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #f0f2f5; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .container { width: 100%; max-width: 700px; height: 90vh; display: flex; flex-direction: column; background: #fff; border-radius: 12px; box-shadow: 0 2px 16px rgba(0,0,0,0.12); overflow: hidden; }
+  .header { background: #0068ff; color: #fff; padding: 16px 20px; font-size: 17px; font-weight: bold; }
+  .header span { font-size: 13px; font-weight: normal; opacity: 0.85; display: block; margin-top: 2px; }
+  .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 80%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #0068ff; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: #f0f2f5; color: #222; border-bottom-left-radius: 4px; }
+  .msg.bot.error { background: #fff0f0; color: #c00; }
+  .msg.bot.loading { color: #888; font-style: italic; }
+  .input-area { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #e5e5e5; }
+  .input-area input { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 24px; font-size: 14px; outline: none; }
+  .input-area input:focus { border-color: #0068ff; }
+  .input-area button { background: #0068ff; color: #fff; border: none; border-radius: 24px; padding: 10px 20px; font-size: 14px; cursor: pointer; }
+  .input-area button:disabled { background: #aaa; cursor: not-allowed; }
+  .note { font-size: 12px; color: #888; padding: 4px 16px 8px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    🤖 Trợ lý Esale
+    <span>Hỗ trợ đại lý — hệ thống Esale / Thanh Sơn</span>
+  </div>
+  <div class="messages" id="messages">
+    <div class="msg bot">Xin chào! Em là trợ lý Esale, em có thể giúp gì cho Anh/Chị hôm nay ạ?</div>
+  </div>
+  <p class="note" id="note"></p>
+  <div class="input-area">
+    <input type="text" id="input" placeholder="Nhập câu hỏi..." autocomplete="off" />
+    <button id="send">Gửi</button>
+  </div>
+</div>
+
+<script>
+const ENDPOINT = "https://endpoint-eac16afb-a08d-4f5a-b397-3a94562e4f47.agentbase-runtime.aiplatform.vngcloud.vn";
+
+const messages = document.getElementById("messages");
+const input    = document.getElementById("input");
+const btn      = document.getElementById("send");
+const note     = document.getElementById("note");
+
+// State machine để thu thập thông tin khi câu hỏi chưa có trong tài liệu
+let chatState       = "normal"; // "normal" | "awaiting_name" | "awaiting_phone"
+let pendingQuestion = "";
+let pendingName     = "";
+
+function addMsg(text, type) {
+  const div = document.createElement("div");
+  div.className = "msg " + type;
+  div.textContent = text;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+  return div;
+}
+
+async function send() {
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = "";
+  btn.disabled = true;
+  note.textContent = "";
+
+  // ── Thu thập họ tên ──────────────────────────────────────────────
+  if (chatState === "awaiting_name") {
+    pendingName = q;
+    chatState = "awaiting_phone";
+    addMsg(q, "user");
+    addMsg("Anh/Chị cho em số điện thoại để Esale liên hệ lại ạ?", "bot");
+    btn.disabled = false;
+    input.focus();
+    return;
+  }
+
+  // ── Thu thập số điện thoại → lưu ticket ─────────────────────────
+  if (chatState === "awaiting_phone") {
+    addMsg(q, "user");
+    const loading = addMsg("Đang lưu yêu cầu...", "bot loading");
+    try {
+      const res = await fetch(ENDPOINT + "/save-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customer_name: pendingName, customer_phone: q, question: pendingQuestion })
+      });
+      const data = await res.json();
+      loading.remove();
+      if (data.success) {
+        addMsg("Yêu cầu của Quý đại lý đã được tiếp nhận. Esale sẽ cập nhật kết quả trong thời gian nhanh nhất có thể.", "bot");
+      } else {
+        addMsg("Đã xảy ra lỗi khi lưu yêu cầu. Vui lòng thử lại.", "bot error");
+      }
+    } catch(e) {
+      loading.remove();
+      addMsg("Lỗi kết nối. Vui lòng thử lại.", "bot error");
+    }
+    chatState = "normal"; pendingQuestion = ""; pendingName = "";
+    btn.disabled = false;
+    input.focus();
+    return;
+  }
+
+  // ── Luồng chính: gửi câu hỏi đến agent ──────────────────────────
+  addMsg(q, "user");
+  const loading = addMsg("Đang xử lý...", "bot loading");
+
+  try {
+    const res = await fetch(ENDPOINT + "/invocations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q })
+    });
+    const data = await res.json();
+    loading.remove();
+
+    if (data.answer) {
+      addMsg(data.answer, "bot");
+      if (data.escalate && data.contact_info) {
+        addMsg("📞 " + data.contact_info, "bot");
+      }
+    } else if (data.need_customer_info) {
+      pendingQuestion = q;
+      chatState = "awaiting_name";
+      addMsg("Câu hỏi của Anh/Chị đang được ghi nhận để hỗ trợ. Anh/Chị cho em biết họ tên ạ?", "bot");
+    } else if (data.note) {
+      addMsg("⚠️ " + data.note, "bot");
+    } else {
+      addMsg("Xin lỗi, em không xử lý được câu hỏi này.", "bot error");
+    }
+  } catch (e) {
+    loading.remove();
+    addMsg("Lỗi kết nối đến server. Vui lòng thử lại.", "bot error");
+    note.textContent = e.message;
+  }
+  btn.disabled = false;
+  input.focus();
+}
+
+btn.addEventListener("click", send);
+input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+input.focus();
+</script>
+</body>
+</html>

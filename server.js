@@ -8,6 +8,7 @@ const path    = require("path");
 const fs      = require("fs");
 const AdmZip  = require("adm-zip");
 const https   = require("https");
+const ExcelJS = require("exceljs");
 
 const PORT           = 8080;
 // Hỗ trợ cả tên file gốc (local) và tên không dấu cách (Docker image)
@@ -15,6 +16,9 @@ const KNOWLEDGE_BASE = fs.existsSync(path.join(__dirname, "HuongDan.docx"))
   ? path.join(__dirname, "HuongDan.docx")
   : path.join(__dirname, "Huong Dan.docx");
 const CONFIG_FILE    = path.join(__dirname, "config.json");
+const TICKET_FILE    = fs.existsSync(path.join(__dirname, "DS ticket.xlsx"))
+  ? path.join(__dirname, "DS ticket.xlsx")
+  : path.join(__dirname, "tickets.xlsx");
 
 // ─── LLM config từ env (AgentBase inject) hoặc config.json ───────────────────
 function getLLMConfig() {
@@ -51,20 +55,40 @@ function appendToDocx(filePath, question, answer) {
   zip.writeZip(filePath);
 }
 
+// ─── Ticket helpers ───────────────────────────────────────────────────────────
+async function saveTicket(customerName, customerPhone, question) {
+  const wb = new ExcelJS.Workbook();
+  let sheet;
+  if (fs.existsSync(TICKET_FILE)) {
+    await wb.xlsx.readFile(TICKET_FILE);
+    sheet = wb.worksheets[0];
+  } else {
+    sheet = wb.addWorksheet("Danh sach Ticket");
+    sheet.addRow(["DANH SÁCH TICKET ESALE"]);
+    const hdr = sheet.addRow(["STT","NGÀY/THÁNG","SỐ ĐIỆN THOẠI","HỌ TÊN ĐẠI LÝ","NỘI DUNG HỖ TRỢ","TRONG GIỜ LÀM","NGOÀI GIỜ LÀM"]);
+    hdr.font = { bold: true };
+  }
+  const dataRows = sheet.lastRow ? Math.max(0, sheet.lastRow.number - 2) : 0;
+  const today = new Date().toLocaleDateString("vi-VN");
+  sheet.addRow([dataRows + 1, today, customerPhone, customerName, question, "", ""]);
+  await wb.xlsx.writeFile(TICKET_FILE);
+}
+
 // ─── Normalize dấu + search ───────────────────────────────────────────────────
 function removeDiacritics(str) {
-  return str.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D");
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\u0111/g,"d").replace(/\u0110/g,"D");
 }
 function searchKB(query) {
   if (!fs.existsSync(KNOWLEDGE_BASE)) return { found: false, content: "NOT_FOUND" };
   const text     = readDocx(KNOWLEDGE_BASE);
-  const keywords = removeDiacritics(query.toLowerCase()).split(/\s+/).filter(w => w.length >= 3);
+  const keywords = removeDiacritics(query.toLowerCase()).split(/\s+/).filter(w => w.length >= 4);
+  if (!keywords.length) return { found: false, content: "NOT_FOUND" };
   const lines    = text.split("\n");
   const scored   = lines.map((line,i) => {
     const norm  = removeDiacritics(line.toLowerCase());
     const score = keywords.reduce((s,kw) => s + (norm.includes(kw)?1:0), 0);
     return { i, score };
-  }).filter(x => x.score > 0).sort((a,b) => b.score - a.score).slice(0,5);
+  }).filter(x => x.score > 0).sort((a,b) => b.score - a.score).slice(0,2);
   if (!scored.length) return { found: false, content: "NOT_FOUND" };
   const seen = new Set();
   const hits = scored.map(({i}) => {
@@ -80,7 +104,7 @@ function callLLM(messages) {
   const { apiKey, baseUrl, model } = getLLMConfig();
   const urlObj = new URL(baseUrl + "/chat/completions");
   return new Promise((resolve, reject) => {
-    const body = JSON.stringify({ model, messages, max_tokens: 1024 });
+    const body = JSON.stringify({ model, messages, max_tokens: 1024, temperature: 0 });
     const req  = https.request({
       hostname: urlObj.hostname,
       path:     urlObj.pathname,
@@ -110,17 +134,24 @@ function callLLM(messages) {
 async function answerQuestion(question, urgency = "normal") {
   const sr = searchKB(question);
   if (!sr.found) {
-    return { answer: null, found_in_kb: false, escalate: false,
-             note: "Câu hỏi chưa có trong tài liệu. Vui lòng liên hệ hotline 1900.545.436 nhánh 2." };
+    return { answer: null, found_in_kb: false, need_customer_info: true, escalate: false };
   }
   const urgencyNote = urgency === "urgent"
     ? "Khách đang rất gấp, ưu tiên hướng xử lý ngay." : "";
   const answer = await callLLM([
     { role: "system", content: `Bạn là chuyên viên CSKH Esale 10 năm kinh nghiệm. ${urgencyNote}
-Dựa vào thông tin từ tài liệu, soạn câu trả lời thân thiện bằng tiếng Việt.
-Xưng "em", gọi khách "Anh/Chị". Kết thúc bằng câu mời hỗ trợ thêm.` },
-    { role: "user",   content: `Câu hỏi: ${question}\n\nThông tin từ tài liệu:\n${sr.content}` }
+Nhiệm vụ: Dựa VÀO đoạn tài liệu bên dưới, soạn câu trả lời ngắn gọn, thân thiện bằng tiếng Việt.
+
+Quy tắc bắt buộc:
+(1) Chỉ dùng thông tin CÓ TRONG tài liệu, KHÔNG suy diễn thêm số liệu hoặc chính sách.
+(2) Đoạn tài liệu phải trả lời ĐÚNG câu hỏi — nếu nội dung chỉ liên quan gián tiếp hoặc không đủ để trả lời chính xác, hãy trả về đúng chuỗi: CHUA_CO_THONG_TIN
+(3) Xưng "em", gọi khách "Anh/Chị".
+(4) Kết thúc bằng câu mời hỗ trợ thêm.` },
+    { role: "user",   content: `Câu hỏi: ${question}\n\nĐoạn tài liệu liên quan:\n${sr.content}` }
   ]);
+  if (answer.includes("CHUA_CO_THONG_TIN")) {
+    return { answer: null, found_in_kb: false, need_customer_info: true, escalate: false };
+  }
   const escalate = /leo thang|cấp trên|gặp trực tiếp|1900/i.test(answer);
   return {
     answer,
@@ -134,6 +165,7 @@ Xưng "em", gọi khách "Anh/Chị". Kết thúc bằng câu mời hỗ trợ t
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
+    req.setEncoding("utf8");
     req.on("data", c => body += c);
     req.on("end", () => resolve(body));
     req.on("error", reject);
@@ -149,6 +181,17 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "healthy", agent: "esale-support" }));
     return;
+
+  // Debug: test search without LLM
+  if (method === "POST" && url === "/debug-search") {
+    const raw = await readBody(req);
+    const { question } = JSON.parse(raw);
+    const keywords = removeDiacritics(question.toLowerCase()).split(/\s+/).filter(w => w.length >= 3);
+    const sr = searchKB(question);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ keywords, found: sr.found, content_preview: sr.content?.substring(0, 300) }, null, 2));
+    return;
+  }
   }
 
   // Trả lời câu hỏi
@@ -187,6 +230,26 @@ const server = http.createServer(async (req, res) => {
       appendToDocx(KNOWLEDGE_BASE, question, answer);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ success: true, message: "Đã lưu vào Huong Dan.docx" }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  // Lưu ticket khách hàng (khi câu hỏi chưa có trong tài liệu)
+  if (method === "POST" && url === "/save-ticket") {
+    try {
+      const raw  = await readBody(req);
+      const { customer_name, customer_phone, question } = JSON.parse(raw);
+      if (!customer_name || !customer_phone || !question) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Cần customer_name, customer_phone và question" }));
+        return;
+      }
+      await saveTicket(customer_name, customer_phone, question);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: true }));
     } catch (err) {
       res.writeHead(500, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: err.message }));
