@@ -1,0 +1,9 @@
+# Trợ lý Esale — AI Customer Support Agent
+
+Esale là hệ thống bán hàng trực tuyến cung cấp đa dạng sản phẩm số: thẻ game, thẻ điện thoại, Topup, thanh toán Billing và nhiều dịch vụ liên quan. Với mạng lưới đại lý và khách hàng lớn, đội ngũ CSKH/OP của Esale hiện đang tư vấn và hướng dẫn khách hàng hoàn toàn thủ công — chỉ trong giờ hành chính. Điều này dẫn đến nhiều hạn chế: phản hồi chậm ngoài giờ làm việc, chất lượng câu trả lời phụ thuộc vào từng nhân viên, dễ sai lệch chính sách, và nhân viên mất nhiều thời gian xử lý các câu hỏi lặp đi lặp lại thay vì tập trung vào những ca phức tạp hơn.
+
+**Người dùng** của hệ thống gồm hai nhóm: đại lý và khách hàng cuối cần được hỗ trợ nhanh, chính xác, thân thiện bất kể thời gian trong ngày; và nhân viên CSKH/OP nội bộ cần một công cụ giảm tải công việc lặp lại, đảm bảo trả lời đúng chính sách mà không cần tra cứu thủ công.
+
+**Agent được xây dựng** để tự động hóa toàn bộ quy trình này. Khi nhận câu hỏi từ khách hàng, agent tra cứu tài liệu hướng dẫn nội bộ và soạn câu trả lời bằng tiếng Việt, theo đúng giọng văn CSKH chuyên nghiệp — điều chỉnh linh hoạt theo tông cảm xúc của khách (bình thường, bức xúc hoặc cấp bách). Với những câu hỏi chưa có trong tài liệu, agent chủ động xin thông tin khách hàng (họ tên và số điện thoại), lưu vào file quản lý để đội nội bộ xác nhận, sau đó tự động cập nhật đáp án vào knowledge base cho những lần hỏi tiếp theo. Toàn bộ luồng xử lý — từ tra cứu, soạn thảo, ghi nhận ticket đến cập nhật tài liệu — diễn ra tự động, không cần can thiệp thủ công ở bước thường gặp.
+
+**Giá trị mang lại:** câu trả lời nhất quán, đúng chính sách Esale ở mọi thời điểm trong ngày; giảm tải đáng kể khối lượng công việc lặp lại cho nhân viên, giúp đội CSKH có thêm thời gian chăm sóc khách hàng chất lượng cao hơn; đồng thời knowledge base ngày càng được bổ sung và hoàn thiện theo thời gian, tạo nền tảng hỗ trợ bền vững và tự cải thiện cho toàn hệ thống.
